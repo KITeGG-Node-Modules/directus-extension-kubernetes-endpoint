@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- `k8s/resource-quota.yaml`: the `user-workloads-quota` compute ceilings are raised from 200 CPU / 1500 Gi to 300 CPU / 2000 Gi (requests and limits alike) — the namespace ran into the 200 CPU ceiling in production (running pods' limits summed to 197.1 cores), so every new deployment was rejected at admission until an existing one was stopped, with the misleading impression that deployments had to be manually stopped first. The manifest header now documents the sizing lesson: the original value was derived from summing pod **templates**, which underestimates real usage — replicas multiply their template's limits (a 2×16-core vllm deployment alone consumed 32) and system deployments (service-proxy) scale up too; size against the running pods' summed limits plus headroom instead. Memory was raised in the same stroke because its ceiling was already at 82% and would have become the next blocker; GPUs and object counts are unchanged (GPU admission is separately gated by the extension's reservations check)
+
 ### Fixed
 
 - `GET /kubernetes/jupyter` reports the user folder claim even while the notebook is stopped: a stale pod reference in the hub state (pod deleted on stop) is tolerated, and the claim is resolved from the spawner's `claim-<hub username>` convention when the pod is gone. Usage (`usedBytes`) is genuinely unmeasurable without a mounting pod and stays null then, with no `usageWarning`; the running state and pod info are unchanged

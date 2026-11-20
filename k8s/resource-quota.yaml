@@ -12,6 +12,16 @@
 # — raise it before large planned batches, it applies to NEW pods only
 # and never disturbs running ones.
 #
+# RAISED to 300 CPU / 2000 Gi (2026-11): the 200 CPU ceiling was hit in
+# production — running pods' declared limits summed to 197.1 cores and
+# every new deployment was rejected until an existing one was stopped.
+# Lesson learned: template sums UNDERESTIMATE real usage — replicas
+# multiply their template's limits (one vllm deployment ran 2x16 cores),
+# and system deployments (service-proxy) scale up too. Size against the
+# RUNNING pods' summed limits plus headroom, not the template sum. The
+# worker nodes have 5 x 256 cores / ~2 TiB allocatable, so the namespace
+# quota is the binding constraint, not node capacity.
+#
 # CAVEATS:
 #   - The quota covers the SYSTEM services too (cache, openwebui,
 #     service-proxy, tty-server, nginx, kuberay-operator share this
@@ -45,11 +55,11 @@ spec:
   hard:
     # Compute — requests AND limits are both bounded (requests reflect
     # scheduling, limits reflect actual consumption)
-    requests.cpu: '200'
-    requests.memory: 1500Gi
+    requests.cpu: '300'
+    requests.memory: 2000Gi
     requests.nvidia.com/gpu: '24'
-    limits.cpu: '200'
-    limits.memory: 1500Gi
+    limits.cpu: '300'
+    limits.memory: 2000Gi
     limits.nvidia.com/gpu: '24'
     # Object counts — 139 stateful sets / ~170 PVCs exist today
     count/statefulsets.apps: '250'
