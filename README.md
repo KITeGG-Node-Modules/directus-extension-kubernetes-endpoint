@@ -298,6 +298,29 @@ Bare image names resolve per the Docker reference rules
 docker.io). Deployments referencing other registries are rejected at
 deploy time with the allowed list in the error message.
 
+#### Private registry authentication
+
+Deployments are never exposed to image-pull credential failures: the
+endpoint injects `imagePullSecrets: [regcred]` (the credential for the
+internal registry `registry.kitegg.de`) into every deployed StatefulSet's
+pod template server-side (`IMAGE_PULL_SECRET_NAME` in
+`src/lib/constants.js`). It is never included in any API response, and
+the deployment payload offers no way to reference or override it.
+
+For deployments created before this was introduced, pods can still be
+recreated from their stored (credential-less) template by events the
+endpoint does not control — node drains, evictions, pod deletion. Since
+images are pulled with `imagePullPolicy: Always`, such a recreation would
+fail once the registry requires authentication. The `default`
+ServiceAccount in the `services` namespace therefore carries the same
+`imagePullSecrets` reference as a zero-downtime safety net: Kubernetes
+merges it into every newly created pod at admission, without restarting
+running pods. See `k8s/serviceaccount-image-pull.yaml` for the one-time
+patch and its caveats; it can be reverted once every stored template
+converges (new deploys get the secret via
+`src/lib/make-stateful-set.js`, a restart via
+`src/endpoints/restart-deployment.js`).
+
 Volume claims may only request access modes the configured storage class
 (`SERVICES_STORAGE_CLASS`, default `longhorn`) actually provisions —
 `DEFAULT_VOLUME_ACCESS_MODES` in `src/lib/constants.js`: `ReadWriteOnce`

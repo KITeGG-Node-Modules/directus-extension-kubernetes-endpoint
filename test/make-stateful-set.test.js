@@ -1,5 +1,6 @@
 import k8s from '@kubernetes/client-node'
 import { describe, expect, it } from 'vitest'
+import { IMAGE_PULL_SECRET_NAME } from '../src/lib/constants.js'
 import { makeStatefulSet } from '../src/lib/make-stateful-set.js'
 
 const deployment = {
@@ -23,6 +24,9 @@ describe('makeStatefulSet', () => {
     expect(statefulSet.spec.template.spec.nodeSelector).toEqual({
       'node-role.kubernetes.io/worker': 'worker',
     })
+    expect(statefulSet.spec.template.spec.imagePullSecrets).toEqual([
+      { name: IMAGE_PULL_SECRET_NAME },
+    ])
     expect(servicePayloads).toEqual([
       { name: 'app', ports: [{ name: 'http', port: 80 }] },
     ])

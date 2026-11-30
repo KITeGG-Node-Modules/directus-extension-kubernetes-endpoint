@@ -69,6 +69,14 @@ export const COLLECTIONS = {
   gpuReservations: 'gpu_reservations',
 }
 
+// Secret holding the credentials for the (private) internal container
+// registry registry.kitegg.de. Attached as an imagePullSecret to every
+// deployed stateful set in make-stateful-set.js. Server-side only: it is
+// never included in any payload or response returned to clients, and
+// clients cannot reference it themselves (the deployment payload offers
+// no imagePullSecrets field).
+export const IMAGE_PULL_SECRET_NAME = 'regcred'
+
 // All workload pods are scheduled onto dedicated worker nodes
 export const NODE_SELECTOR = {
   'node-role.kubernetes.io/worker': 'worker',

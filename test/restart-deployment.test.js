@@ -103,6 +103,14 @@ describe('restartDeployment', () => {
         path: '/spec/template/metadata/annotations',
         value: { 'llp.kitegg.de/restartedAt': expect.any(String) },
       },
+      // The stored template of pre-existing deployments lacks the pull
+      // credential; a restart recreates the pods anyway, so fold it in
+      // here (see the comment in restart-deployment.js)
+      {
+        op: 'add',
+        path: '/spec/template/spec/imagePullSecrets',
+        value: [{ name: 'regcred' }],
+      },
     ])
     expect(options.headers['Content-type']).toBe('application/json-patch+json')
   })

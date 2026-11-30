@@ -2,6 +2,7 @@ import k8s from '@kubernetes/client-node'
 import { servicesNamespace } from './config.js'
 import {
   APP_LABEL_KEY,
+  IMAGE_PULL_SECRET_NAME,
   NODE_SELECTOR,
   NUMBER_UNITS,
   RESTART_ANNOTATION_KEY,
@@ -45,6 +46,13 @@ export function makeStatefulSet(name, deployment) {
   // egress policies anyway) — don't hand them a usable service account
   // token to steal
   podSpec.automountServiceAccountToken = false
+  // Credentials for the private internal registry (registry.kitegg.de).
+  // Server-side only: injected here and never echoed back to clients
+  // (endpoints return curated projections or the client's own payload,
+  // and the payload cannot set imagePullSecrets).
+  const imagePullSecret = new k8s.V1LocalObjectReference()
+  imagePullSecret.name = IMAGE_PULL_SECRET_NAME
+  podSpec.imagePullSecrets = [imagePullSecret]
 
   function parseContainers(containers, payloads) {
     return containers.map((c) => {
