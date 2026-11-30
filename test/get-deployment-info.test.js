@@ -141,4 +141,56 @@ describe('getDeploymentInfo', () => {
     expect(info.pods[0].containers).toEqual([])
     expect(info.pods[0].initContainers).toEqual([])
   })
+
+  it('forwards StatefulSet status conditions (quota violations have no pod to show them on)', async () => {
+    readNamespacedStatefulSet.mockResolvedValue({
+      body: {
+        status: {
+          replicas: 0,
+          currentReplicas: 0,
+          conditions: [
+            {
+              type: 'Available',
+              status: 'False',
+              lastTransitionTime: '2026-11-05T10:00:00Z',
+            },
+            {
+              type: 'ReplicaFailure',
+              status: 'True',
+              reason: 'FailedCreate',
+              message:
+                'create Pod sd-5-0 in StatefulSet sd-5 failed error: pods "sd-5-0" is forbidden: exceeded quota: services',
+              lastTransitionTime: '2026-11-05T10:01:00Z',
+            },
+          ],
+        },
+      },
+    })
+    listNamespacedPod.mockResolvedValue({ body: { items: [] } })
+
+    const info = await getDeploymentInfo({ id: '5' })
+    expect(info.conditions).toEqual([
+      {
+        type: 'Available',
+        status: 'False',
+        reason: null,
+        message: null,
+        lastTransitionTime: '2026-11-05T10:00:00Z',
+      },
+      {
+        type: 'ReplicaFailure',
+        status: 'True',
+        reason: 'FailedCreate',
+        message:
+          'create Pod sd-5-0 in StatefulSet sd-5 failed error: pods "sd-5-0" is forbidden: exceeded quota: services',
+        lastTransitionTime: '2026-11-05T10:01:00Z',
+      },
+    ])
+  })
+
+  it('returns an empty conditions list when the StatefulSet has none', async () => {
+    listNamespacedPod.mockResolvedValue({ body: { items: [] } })
+    const info = await getDeploymentInfo({ id: '5' })
+    expect(info.conditions).toEqual([])
+  })
 })

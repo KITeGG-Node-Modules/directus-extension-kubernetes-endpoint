@@ -39,6 +39,12 @@ export async function getDeploymentInfo(deployment) {
     statefulSetName,
     servicesNamespace
   )
+  // StatefulSet-level failures the pods cannot show: when the controller
+  // cannot create a pod or volume claim at all (e.g. an exceeded resource
+  // quota), no failing pod exists and the error is only recorded in the
+  // StatefulSet's status conditions (ReplicaFailure), so it must be
+  // forwarded to the frontend separately
+  const conditions = statefulSet.status?.conditions ?? []
   const { body: podsBody } = await coreClient.listNamespacedPod(
     servicesNamespace,
     undefined,
@@ -61,6 +67,13 @@ export async function getDeploymentInfo(deployment) {
   return {
     replicas: statefulSet.status.replicas,
     currentReplicas: statefulSet.status.currentReplicas,
+    conditions: conditions.map((condition) => ({
+      type: condition.type,
+      status: condition.status,
+      reason: condition.reason ?? null,
+      message: condition.message ?? null,
+      lastTransitionTime: condition.lastTransitionTime ?? null,
+    })),
     pods: (pods || []).map((pod) => {
       let { containerStatuses, initContainerStatuses } = pod.status || {}
       containerStatuses = Array.isArray(containerStatuses)

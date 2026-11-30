@@ -469,6 +469,15 @@ This request returns an object in this format:
 {
   "replicas": 1,
   "currentReplicas": 1,
+  "conditions": [
+    {
+      "type": "ReplicaFailure",
+      "status": "True",
+      "reason": "FailedCreate",
+      "message": "create Pod sd-1-0 in StatefulSet sd-1 failed error: pods \"sd-1-0\" is forbidden: exceeded quota",
+      "lastTransitionTime": "2026-11-05T10:01:00Z"
+    }
+  ],
   "pods": [
     {
       "name": "asdf-1234",
@@ -492,6 +501,11 @@ This request returns an object in this format:
   ]
 }
 ```
+
+`conditions` carries the StatefulSet's status conditions. Unlike pod errors, a
+StatefulSet-level failure (e.g. an exceeded resource quota — the controller
+cannot create the pod at all, so there is no failing pod) is only recorded here
+(`ReplicaFailure` condition) and must be surfaced separately.
 
 ### Configs
 
