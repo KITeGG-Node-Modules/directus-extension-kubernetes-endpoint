@@ -433,6 +433,30 @@ containers:
     # nvcr.io, mcr.microsoft.com, registry.kitegg.de, registry.motionbank.org;
     # IMAGE_REGISTRY_ALLOWLIST env overrides, '*' disables the check)
 
+    # Health probes (optional; see the Kubernetes reference:
+    # https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
+    # Each probe must set exactly one handler variant: command (exec), http,
+    # tcp or grpc. Port values accept either a number or the name of a
+    # container port declared above. All timing values are in seconds.
+    livenessProbe: # Restarts the container when it fails
+      tcp:
+        port: 80
+      initialDelaySeconds: 10
+      periodSeconds: 5 # Check every 5 seconds (default: 10)
+      timeoutSeconds: 2 # Default: 1
+      failureThreshold: 3 # Consecutive failures before a restart (default: 3)
+    readinessProbe: # Removes the pod from service endpoints when it fails
+      http:
+        path: /healthz
+        port: 80
+        scheme: HTTP # Optional, HTTP (default) or HTTPS
+        # headers:               # Optional custom request headers
+        #   - name: X-Health
+        #     value: '1'
+      periodSeconds: 5
+      # Alternatives: command: ['/bin/sh', '-c', 'test -f /app/ready']
+      # or grpc: { port: 9000, service: my.health.Service }
+
     # Volume mounts are optional as you can also deploy without persistence
     volumeMounts:
       - name: mydata

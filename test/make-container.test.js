@@ -151,4 +151,89 @@ describe('makeContainer', () => {
     )
     expect(payloads).toHaveLength(1)
   })
+
+  it('omits probes when not configured', () => {
+    const container = makeContainer({ name: 'app', image: 'app' }, [])
+    expect(container.livenessProbe).toBeUndefined()
+    expect(container.readinessProbe).toBeUndefined()
+  })
+
+  it('maps all four probe handler variants', () => {
+    const container = makeContainer(
+      {
+        name: 'app',
+        image: 'app',
+        livenessProbe: { command: ['/bin/sh', '-c', 'true'] },
+        readinessProbe: {
+          http: {
+            path: '/healthz',
+            port: 8080,
+            scheme: 'HTTP',
+            headers: [{ name: 'X-Health', value: '1' }],
+          },
+        },
+      },
+      []
+    )
+    expect(container.livenessProbe.exec.command).toEqual([
+      '/bin/sh',
+      '-c',
+      'true',
+    ])
+    expect(container.readinessProbe.httpGet.path).toBe('/healthz')
+    expect(container.readinessProbe.httpGet.port).toBe(8080)
+    expect(container.readinessProbe.httpGet.scheme).toBe('HTTP')
+    expect(container.readinessProbe.httpGet.httpHeaders).toHaveLength(1)
+    expect(container.readinessProbe.httpGet.httpHeaders[0].name).toBe(
+      'X-Health'
+    )
+
+    const tcp = makeContainer(
+      { name: 'app', image: 'app', readinessProbe: { tcp: { port: 'http' } } },
+      []
+    )
+    expect(tcp.readinessProbe.tcpSocket.port).toBe('http')
+
+    const grpc = makeContainer(
+      {
+        name: 'app',
+        image: 'app',
+        livenessProbe: { grpc: { port: 9000, service: 'health' } },
+      },
+      []
+    )
+    expect(grpc.livenessProbe.grpc.port).toBe(9000)
+    expect(grpc.livenessProbe.grpc.service).toBe('health')
+  })
+
+  it('maps probe timing knobs and leaves unset ones undefined', () => {
+    const container = makeContainer(
+      {
+        name: 'app',
+        image: 'app',
+        livenessProbe: {
+          tcp: { port: 80 },
+          initialDelaySeconds: 10,
+          periodSeconds: 5,
+          timeoutSeconds: 2,
+          failureThreshold: 3,
+          successThreshold: 1,
+        },
+      },
+      []
+    )
+    const probe = container.livenessProbe
+    expect(probe.initialDelaySeconds).toBe(10)
+    expect(probe.periodSeconds).toBe(5)
+    expect(probe.timeoutSeconds).toBe(2)
+    expect(probe.failureThreshold).toBe(3)
+    expect(probe.successThreshold).toBe(1)
+
+    const minimal = makeContainer(
+      { name: 'app', image: 'app', livenessProbe: { tcp: { port: 80 } } },
+      []
+    )
+    expect(minimal.livenessProbe.initialDelaySeconds).toBeUndefined()
+    expect(minimal.livenessProbe.periodSeconds).toBeUndefined()
+  })
 })

@@ -133,6 +133,147 @@ function validateMemory(container, maxGib, validationErrors) {
   return validationErrors
 }
 
+// Probe handler variants: exactly one must be present per probe. The YAML
+// keys map to the Kubernetes exec/httpGet/tcpSocket/grpc handlers.
+const PROBE_HANDLER_KEYS = ['command', 'http', 'tcp', 'grpc']
+
+// Common probe timing knobs (seconds / repetition counts), all integers >= 1
+const PROBE_TIMING_KEYS = [
+  'initialDelaySeconds',
+  'periodSeconds',
+  'timeoutSeconds',
+  'failureThreshold',
+  'successThreshold',
+]
+
+function validateProbePort(attribute, port, container, validationErrors) {
+  if (typeof port === 'number') {
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      validationErrors.push({
+        [attribute]: ['port must be an integer between 1 and 65535'],
+      })
+    }
+    return
+  }
+  if (typeof port === 'string') {
+    // Named port: the kubelet resolves it against the container's declared
+    // ports, so it must reference one of them
+    const declared = (container.ports || []).map((p) => p.name)
+    if (!declared.includes(port)) {
+      validationErrors.push({
+        [attribute]: [
+          `port '${port}' is not a declared container port name (${declared.join(', ') || 'no ports declared'})`,
+        ],
+      })
+    }
+    return
+  }
+  validationErrors.push({
+    [attribute]: ['port must be a port number or a declared port name'],
+  })
+}
+
+function validateProbe(container, attribute, validationErrors) {
+  const probe = container[attribute]
+  if (probe == null) return validationErrors
+  const push = (message) => validationErrors.push({ [attribute]: [message] })
+
+  if (typeof probe !== 'object' || Array.isArray(probe)) {
+    push('must be an object')
+    return validationErrors
+  }
+
+  const handlers = PROBE_HANDLER_KEYS.filter((key) => probe[key] != null)
+  if (handlers.length !== 1) {
+    push(
+      `must set exactly one of ${PROBE_HANDLER_KEYS.join(', ')}` +
+        (handlers.length ? ` (got ${handlers.join(', ')})` : '')
+    )
+  }
+
+  if (probe.command != null) {
+    if (
+      !Array.isArray(probe.command) ||
+      probe.command.some((element) => typeof element !== 'string')
+    ) {
+      push('command must be a list of strings')
+    }
+  }
+
+  if (probe.http != null) {
+    const http = probe.http
+    if (typeof http !== 'object' || Array.isArray(http)) {
+      push('http must be an object')
+    } else {
+      validateProbePort(attribute, http.port, container, validationErrors)
+      if (
+        http.path != null &&
+        (typeof http.path !== 'string' || !http.path.startsWith('/'))
+      ) {
+        push('http.path must be an absolute path')
+      }
+      if (http.scheme != null && !['HTTP', 'HTTPS'].includes(http.scheme)) {
+        push('http.scheme must be HTTP or HTTPS')
+      }
+      if (http.headers != null) {
+        if (
+          !Array.isArray(http.headers) ||
+          http.headers.some(
+            (h) =>
+              h == null ||
+              typeof h !== 'object' ||
+              typeof h.name !== 'string' ||
+              h.name === ''
+          )
+        ) {
+          push('http.headers must be a list of { name, value } objects')
+        }
+      }
+    }
+  }
+
+  if (probe.tcp != null) {
+    if (typeof probe.tcp !== 'object' || Array.isArray(probe.tcp)) {
+      push('tcp must be an object')
+    } else {
+      validateProbePort(attribute, probe.tcp.port, container, validationErrors)
+    }
+  }
+
+  if (probe.grpc != null) {
+    const grpc = probe.grpc
+    if (typeof grpc !== 'object' || Array.isArray(grpc)) {
+      push('grpc must be an object')
+    } else {
+      if (!Number.isInteger(grpc.port) || grpc.port < 1 || grpc.port > 65535) {
+        push('grpc.port must be an integer between 1 and 65535')
+      }
+      if (grpc.service != null && typeof grpc.service !== 'string') {
+        push('grpc.service must be a string')
+      }
+    }
+  }
+
+  for (const key of PROBE_TIMING_KEYS) {
+    if (
+      probe[key] != null &&
+      (!Number.isInteger(probe[key]) || probe[key] < 1)
+    ) {
+      push(`${key} must be an integer of at least 1`)
+    }
+  }
+  // Kubernetes rejects successThreshold > 1 on liveness/startup probes
+  if (
+    attribute === 'livenessProbe' &&
+    probe.successThreshold != null &&
+    probe.successThreshold !== 1
+  ) {
+    push('successThreshold must be 1 for liveness probes')
+  }
+
+  return validationErrors
+}
+
 export function validateContainer(
   container,
   validationErrors = [],
@@ -252,6 +393,8 @@ export function validateContainer(
   validateMemory(container, isManagement ? 512 : 128, validationErrors)
   validateImageRegistry(container, validationErrors)
   validateCapabilities(container, validationErrors)
+  validateProbe(container, 'livenessProbe', validationErrors)
+  validateProbe(container, 'readinessProbe', validationErrors)
   if (validationErrors.length) return validationErrors
 
   // command/args must be lists of strings: the client serializes other

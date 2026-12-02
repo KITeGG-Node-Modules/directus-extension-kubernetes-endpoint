@@ -307,6 +307,100 @@ describe('validateContainer', () => {
       validateContainer({ ...base, seccomp: 'no' }).length
     ).toBeGreaterThan(0)
   })
+  it('rejects invalid probe configurations', () => {
+    const base = {
+      name: 'app',
+      image: 'app',
+      ports: [{ name: 'http', port: 8080 }],
+    }
+
+    // each variant is accepted in both probes
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: { command: ['true'] },
+        readinessProbe: { tcp: { port: 'http' } },
+      })
+    ).toEqual([])
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: { http: { path: '/healthz', port: 8080 } },
+      })
+    ).toEqual([])
+    expect(
+      validateContainer({ ...base, readinessProbe: { grpc: { port: 9000 } } })
+    ).toEqual([])
+
+    // exactly one handler variant must be set
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: { tcp: { port: 80 }, grpc: { port: 9000 } },
+      }).length
+    ).toBeGreaterThan(0)
+    expect(
+      validateContainer({ ...base, livenessProbe: {} }).length
+    ).toBeGreaterThan(0)
+
+    // ports: number range, named-port resolution
+    expect(
+      validateContainer({ ...base, livenessProbe: { tcp: { port: 0 } } }).length
+    ).toBeGreaterThan(0)
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: { tcp: { port: 'missing' } },
+      }).length
+    ).toBeGreaterThan(0)
+    expect(
+      validateContainer({ ...base, livenessProbe: { tcp: { port: 'http' } } })
+    ).toEqual([])
+
+    // http details
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: { http: { path: 'healthz', port: 8080 } },
+      }).length
+    ).toBeGreaterThan(0)
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: {
+          http: { path: '/healthz', port: 8080, scheme: 'FTP' },
+        },
+      }).length
+    ).toBeGreaterThan(0)
+
+    // exec command must be a list of strings
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: { command: ['true', 1] },
+      }).length
+    ).toBeGreaterThan(0)
+
+    // timing knobs are positive integers; liveness pins successThreshold
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: { tcp: { port: 80 }, periodSeconds: 0 },
+      }).length
+    ).toBeGreaterThan(0)
+    expect(
+      validateContainer({
+        ...base,
+        livenessProbe: { tcp: { port: 80 }, successThreshold: 2 },
+      }).length
+    ).toBeGreaterThan(0)
+    expect(
+      validateContainer({
+        ...base,
+        readinessProbe: { tcp: { port: 80 }, successThreshold: 3 },
+      })
+    ).toEqual([])
+  })
 })
 
 describe('imageRegistry', () => {

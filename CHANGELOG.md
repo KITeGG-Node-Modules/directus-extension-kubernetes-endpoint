@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Containers support Kubernetes liveness and readiness probes in the deployment YAML (`livenessProbe`/`readinessProbe`, mapped in `make-container.js`): each probe must set exactly one handler variant — `command` (exec), `http` (`path`/`port`/`scheme`/`headers`), `tcp` or `grpc` (`port`/`service`) — plus the common timing knobs (`initialDelaySeconds`, `periodSeconds`, `timeoutSeconds`, `failureThreshold`, `successThreshold`). Ports accept a number or a declared container port name; the liveness `successThreshold` is pinned to 1 as Kubernetes requires. Documented in the YAML reference with a link to the Kubernetes probe documentation
+
 ## [2.2.0] - 2026-12-02
 
 ### Added

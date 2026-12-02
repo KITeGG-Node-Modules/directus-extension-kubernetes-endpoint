@@ -7,6 +7,46 @@ import {
 } from './constants.js'
 import { formatQuantity } from './quantity.js'
 
+// Probes support the four Kubernetes handler variants via the YAML keys
+// `command` (exec), `http` (httpGet), `tcp` (tcpSocket) and `grpc`, plus
+// the common timing knobs. Which variants appear is enforced by
+// validate-container.js; here unknown handler keys are simply ignored.
+function makeProbe(p) {
+  const probe = new k8s.V1Probe()
+  if (p.command != null) {
+    probe.exec = new k8s.V1ExecAction()
+    probe.exec.command = p.command
+  }
+  if (p.http != null) {
+    probe.httpGet = new k8s.V1HTTPGetAction()
+    probe.httpGet.path = p.http.path
+    probe.httpGet.port = p.http.port
+    probe.httpGet.scheme = p.http.scheme
+    probe.httpGet.httpHeaders = (p.http.headers || []).map((h) => {
+      const header = new k8s.V1HTTPHeader()
+      header.name = h.name
+      header.value = h.value
+      return header
+    })
+  }
+  if (p.tcp != null) {
+    probe.tcpSocket = new k8s.V1TCPSocketAction()
+    probe.tcpSocket.port = p.tcp.port
+  }
+  if (p.grpc != null) {
+    probe.grpc = new k8s.V1GRPCAction()
+    probe.grpc.port = p.grpc.port
+    probe.grpc.service = p.grpc.service
+  }
+  if (p.initialDelaySeconds != null)
+    probe.initialDelaySeconds = p.initialDelaySeconds
+  if (p.periodSeconds != null) probe.periodSeconds = p.periodSeconds
+  if (p.timeoutSeconds != null) probe.timeoutSeconds = p.timeoutSeconds
+  if (p.failureThreshold != null) probe.failureThreshold = p.failureThreshold
+  if (p.successThreshold != null) probe.successThreshold = p.successThreshold
+  return probe
+}
+
 export function makeContainer(c, servicePayloads, statefulSetName) {
   const container = new k8s.V1Container()
   container.name = c.name
@@ -79,6 +119,11 @@ export function makeContainer(c, servicePayloads, statefulSetName) {
     // implicit defaulting of requests from limits.
     container.resources.requests = { ...container.resources.limits }
   }
+
+  if (c.livenessProbe != null)
+    container.livenessProbe = makeProbe(c.livenessProbe)
+  if (c.readinessProbe != null)
+    container.readinessProbe = makeProbe(c.readinessProbe)
 
   if (Array.isArray(c.ports)) {
     container.ports = c.ports.map((p) => {
